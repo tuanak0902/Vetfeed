@@ -139,6 +139,8 @@ public class VetFeedDbContext : DbContext
                 .HasColumnName("store_code")
                 .IsRequired();
 
+            entity.HasIndex(x => x.StoreCode).IsUnique();
+
             entity.Property(x => x.StoreName)
                 .HasColumnName("store_name")
                 .IsRequired();
@@ -182,6 +184,9 @@ public class VetFeedDbContext : DbContext
                 .IsRequired();
 
             entity.HasIndex(x => x.Email).IsUnique();
+            entity.HasIndex(x => x.Role)
+                .IsUnique()
+                .HasFilter("role = 'ADMIN' AND status <> 'DELETED'");
 
             entity.Property(x => x.PasswordHash)
                 .HasColumnName("password_hash")
@@ -956,6 +961,10 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.SalesInvoiceId)
                 .HasColumnName("sales_invoice_id")
+                .IsRequired();
+
+            entity.Property(x => x.ProductId)
+                .HasColumnName("product_id")
                 .IsRequired();
 
             entity.Property(x => x.WarehouseId)

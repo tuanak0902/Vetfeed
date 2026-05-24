@@ -1,6 +1,5 @@
 using Vetfeed.DTOs;
 using Vetfeed.Enums;
-using Vetfeed.Helpers;
 using Vetfeed.Models;
 using Vetfeed.Repositories.IRepositories;
 using Vetfeed.Services.IServices;
@@ -27,15 +26,11 @@ public class SalesInvoiceService : ISalesInvoiceService
         _debtService = debtService;
     }
 
-
-    public async Task<ApiResponse<SalesInvoiceDto>> CreateInvoiceAsync(CreateSalesInvoiceDto createDto)
+    public async Task<SalesInvoiceDto> CreateInvoiceAsync(CreateSalesInvoiceDto createDto)
     {
-        var response = new ApiResponse<SalesInvoiceDto>();
-        
+        await _unitOfWork.BeginTransactionAsync();
         try
         {
-            await _unitOfWork.BeginTransactionAsync();
-
             // 1. Minimal Validation: Customer Existence
             var customer = await _unitOfWork.Customers.GetByIdAsync(createDto.CustomerId);
             if (customer == null)
@@ -53,8 +48,8 @@ public class SalesInvoiceService : ISalesInvoiceService
                 CustomerId = createDto.CustomerId,
                 SaleDate = createDto.SaleDate,
                 PaymentMethod = createDto.PaymentMethod,
-                PaymentStatus = PaymentStatusEnum.UNPAID,
                 DepositAmount = createDto.DepositAmount,
+                DueDate = createDto.DueDate,
                 Notes = createDto.Notes
             };
 
@@ -64,6 +59,12 @@ public class SalesInvoiceService : ISalesInvoiceService
             // 3. Process each item: batch must be provided and validated
             foreach (var itemDto in createDto.Items)
             {
+                var product = await _unitOfWork.Products.GetWithDetailsAsync(itemDto.ProductId);
+                if (product == null)
+                {
+                    throw new Exception($"Product {itemDto.ProductId} not found.");
+                }
+
                 // Validate batch exists and belongs to product
                 var batch = await _unitOfWork.Batches.GetByIdAsync(itemDto.BatchId);
                 if (batch == null)
@@ -81,6 +82,28 @@ public class SalesInvoiceService : ISalesInvoiceService
                     throw new Exception($"Batch {itemDto.BatchId} is expired.");
                 }
 
+                var saleUnit = itemDto.Unit?.Trim();
+                if (string.IsNullOrWhiteSpace(saleUnit))
+                {
+                    throw new Exception($"Sale unit is required for product {product.ProductName}.");
+                }
+
+                decimal conversionRate = 1;
+                if (product.BaseUnit != saleUnit)
+                {
+                    var conversion = product.UnitConversions
+                        .FirstOrDefault(u => u.ImportUnit == saleUnit);
+
+                    if (conversion == null)
+                    {
+                        throw new Exception($"Unit conversion from {saleUnit} to {product.BaseUnit} not found for product {product.ProductName}.");
+                    }
+
+                    conversionRate = conversion.ConversionRate;
+                }
+
+                var convertedQuantity = itemDto.Quantity * conversionRate;
+
                 // Compute line total
                 var itemTotal = itemDto.Quantity * itemDto.UnitPrice;
                 subtotal += itemTotal;
@@ -90,7 +113,7 @@ public class SalesInvoiceService : ISalesInvoiceService
                     createDto.WarehouseId,
                     itemDto.ProductId,
                     itemDto.BatchId,
-                    itemDto.Quantity,
+                    convertedQuantity,
                     invoice.Id,
                     $"Sales Invoice: {invoice.SalesInvoiceCode}"
                 );
@@ -104,13 +127,13 @@ public class SalesInvoiceService : ISalesInvoiceService
                     BatchId = itemDto.BatchId,
                     Quantity = itemDto.Quantity,
                     UnitPrice = itemDto.UnitPrice,
-                    SaleUnit = itemDto.Unit,
+                    SaleUnit = saleUnit,
+                    ConvertedQuantity = convertedQuantity,
                     Notes = itemDto.Notes
                 };
 
                 invoiceItems.Add(item);
             }
-
 
             // 4. Final Calculations
             invoice.SubtotalAmount = subtotal;
@@ -128,9 +151,39 @@ public class SalesInvoiceService : ISalesInvoiceService
             {
                 throw new Exception("Final amount cannot be negative.");
             }
+
+            if (invoice.DepositAmount < 0)
+            {
+                throw new Exception("Deposit amount cannot be negative.");
+            }
+
+            if (invoice.DepositAmount > invoice.FinalAmount)
+            {
+                throw new Exception("Deposit amount cannot be greater than final amount.");
+            }
+
             invoice.DebtAmount = invoice.FinalAmount - invoice.DepositAmount;
+            invoice.PaymentStatus = invoice.DebtAmount == 0
+                ? PaymentStatusEnum.PAID
+                : PaymentStatusEnum.UNPAID;
+
+            if (invoice.PaymentMethod != PaymentMethodEnum.DEBT && invoice.DebtAmount > 0)
+            {
+                throw new Exception("Only DEBT payment method can have an unpaid amount. Please pay in full or choose DEBT.");
+            }
+
+            if (invoice.PaymentMethod == PaymentMethodEnum.DEBT && invoice.DebtAmount == 0)
+            {
+                throw new Exception("DEBT payment method requires an unpaid amount. Please choose CASH or BANK_TRANSFER for a fully paid invoice.");
+            }
+
+            if (invoice.DueDate.HasValue && invoice.DueDate.Value.Date < invoice.SaleDate.Date)
+            {
+                throw new Exception("Due date cannot be before sale date.");
+            }
 
             // 5. Save
+            invoice.SalesInvoiceItems = invoiceItems;
             await _unitOfWork.SalesInvoices.AddAsync(invoice);
             foreach (var item in invoiceItems)
             {
@@ -153,28 +206,61 @@ public class SalesInvoiceService : ISalesInvoiceService
             await _unitOfWork.CompleteAsync();
             await _unitOfWork.CommitTransactionAsync();
 
-            response.Data = new SalesInvoiceDto
-            {
-                Id = invoice.Id,
-                SalesInvoiceCode = invoice.SalesInvoiceCode,
-                FinalAmount = invoice.FinalAmount,
-                DebtAmount = invoice.DebtAmount
-            };
-            response.Message = "Sales invoice created successfully.";
+            return MapToDto(invoice);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             await _unitOfWork.RollbackTransactionAsync();
-            response.Success = false;
-            response.Message = ex.Message;
+            throw;
         }
-
-        return response;
     }
 
-
-    public Task<ApiResponse<SalesInvoiceDto>> GetByIdAsync(Guid id)
+    public async Task<SalesInvoiceDto?> GetByIdAsync(Guid id)
     {
-        throw new NotImplementedException();
+        var invoice = await _unitOfWork.SalesInvoices.GetByIdWithItemsAsync(id);
+        if (invoice == null) return null;
+        return MapToDto(invoice);
+    }
+
+    public async Task<PaginatedList<SalesInvoiceDto>> GetInvoicesAsync(SalesInvoiceFilterDto filter)
+    {
+        var paged = await _unitOfWork.SalesInvoices.GetPagedAsync(filter);
+        var dtoItems = paged.Items.Select(MapToDto).ToList();
+        return new PaginatedList<SalesInvoiceDto>
+        {
+            Items = dtoItems,
+            TotalCount = paged.TotalCount,
+            PageNumber = paged.PageNumber,
+            PageSize = paged.PageSize
+        };
+    }
+
+    private SalesInvoiceDto MapToDto(SalesInvoice invoice)
+    {
+        var dto = new SalesInvoiceDto
+        {
+            Id = invoice.Id,
+            SalesInvoiceCode = invoice.SalesInvoiceCode,
+            CustomerId = invoice.CustomerId,
+            SaleDate = invoice.SaleDate,
+            SubtotalAmount = invoice.SubtotalAmount,
+            DiscountPercent = invoice.DiscountPercent,
+            DiscountAmount = invoice.DiscountAmount,
+            FinalAmount = invoice.FinalAmount,
+            PaymentMethod = invoice.PaymentMethod,
+            PaymentStatus = invoice.PaymentStatus,
+            DepositAmount = invoice.DepositAmount,
+            DebtAmount = invoice.DebtAmount,
+            Items = invoice.SalesInvoiceItems?.Select(i => new SalesInvoiceItemDto
+            {
+                Id = i.Id,
+                ProductId = i.ProductId,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice,
+                SaleUnit = i.SaleUnit
+            }).ToList() ?? new List<SalesInvoiceItemDto>()
+        };
+
+        return dto;
     }
 }

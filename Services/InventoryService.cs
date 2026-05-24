@@ -44,7 +44,6 @@ public class InventoryService : IInventoryService
 
     public async Task DecreaseStockAsync(Guid warehouseId, Guid productId, Guid batchId, decimal quantity, Guid referenceId, string? notes = null)
     {
-        // Use FOR UPDATE variant to lock the inventory row within an existing transaction
         var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchForUpdateAsync(warehouseId, batchId);
 
         if (inventory == null || inventory.BaseQuantity < quantity)
@@ -132,7 +131,6 @@ public class InventoryService : IInventoryService
 
     public async Task<List<(Guid BatchId, decimal Quantity)>> AllocateFEFOAsync(Guid warehouseId, Guid productId, decimal quantity)
     {
-        // Lock available inventory rows for FEFO allocation to prevent concurrent allocations
         var inventories = await _unitOfWork.Inventories.GetAvailableByProductForUpdateAsync(warehouseId, productId);
 
         var result = new List<(Guid BatchId, decimal Quantity)>();

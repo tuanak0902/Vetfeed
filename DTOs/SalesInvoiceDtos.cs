@@ -36,23 +36,23 @@ public class CreateSalesInvoiceDto
 
     [Required]
     public Guid WarehouseId { get; set; }
-    
+
     [Required]
 
     public DateTime SaleDate { get; set; }
-    
+
     [Range(0, 100)]
     public decimal DiscountPercent { get; set; }
-    
+
     [Range(0, double.MaxValue)]
     public decimal DepositAmount { get; set; }
-    
+
     public PaymentMethodEnum PaymentMethod { get; set; }
-    
+
     public string? Notes { get; set; }
 
     public DateTime? DueDate { get; set; }
-    
+
     [Required]
     [MinLength(1)]
     public List<CreateSalesInvoiceItemDto> Items { get; set; } = new();
@@ -62,18 +62,29 @@ public class CreateSalesInvoiceItemDto
 {
     [Required]
     public Guid ProductId { get; set; }
-    
+
     [Required]
     public Guid BatchId { get; set; }
-    
+
     [Required]
     [Range(0.01, double.MaxValue)]
     public decimal Quantity { get; set; }
-    
+
     [Required]
     [Range(0.01, double.MaxValue)]
     public decimal UnitPrice { get; set; }
-    
+
     public string? Unit { get; set; }
     public string? Notes { get; set; }
+}
+
+public class SalesInvoiceFilterDto
+{
+    public string? Keyword { get; set; }
+    public Guid? WarehouseId { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public int PageNumber { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+    public string? SortBy { get; set; }
 }

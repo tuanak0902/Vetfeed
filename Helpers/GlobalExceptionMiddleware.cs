@@ -26,9 +26,14 @@ public class GlobalExceptionMiddleware
         {
             _logger.LogError(ex, ex.Message);
             context.Response.ContentType = "application/json";
-            context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
-            var response = _env.IsDevelopment()
+            context.Response.StatusCode = ex is UnauthorizedAccessException
+                ? (int)HttpStatusCode.Unauthorized
+                : (int)HttpStatusCode.InternalServerError;
+
+            var response = ex is UnauthorizedAccessException
+                ? ApiResponse.FailureResult(ex.Message)
+                : _env.IsDevelopment()
                 ? ApiResponse.FailureResult(ex.Message, new List<string> { ex.InnerException?.Message ?? "", ex.StackTrace ?? "" })
                 : ApiResponse.FailureResult("An internal server error occurred.");
 
