@@ -18,8 +18,6 @@ namespace Vetfeed.Models
 
         public decimal TransferQuantity { get; set; }
 
-        public WarehouseTransferItemStatusEnum Status { get; set; }
-
         public string? Notes { get; set; }
 
         // Navigation

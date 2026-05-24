@@ -21,7 +21,7 @@ public class ProductService : IProductService
     public async Task<PaginatedList<ProductDto>> GetProductsAsync(ProductFilterDto filter)
     {
         var pagedProducts = await _unitOfWork.Products.GetPagedAsync(filter);
-        
+
         return new PaginatedList<ProductDto>
         {
             Items = pagedProducts.Items.Select(MapToDto),

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-
+using Vetfeed.Enums;
 namespace Vetfeed.Models
 {
     /// <summary>
@@ -19,12 +19,12 @@ namespace Vetfeed.Models
         public DateTime CreatedAt { get; set; }
         public DateTime TransferDate { get; set; }
 
-
         public Guid FromWarehouseId { get; set; }
 
         public Guid ToWarehouseId { get; set; }
 
         public string? Notes { get; set; }
+        public WarehouseTransferStatusEnum Status { get; set; }
 
         // Navigation
         public Warehouse? FromWarehouse { get; set; }

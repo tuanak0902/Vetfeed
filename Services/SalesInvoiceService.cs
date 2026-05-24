@@ -61,43 +61,54 @@ public class SalesInvoiceService : ISalesInvoiceService
             decimal subtotal = 0;
             var invoiceItems = new List<SalesInvoiceItem>();
 
-            // 3. Process Items with FEFO
+            // 3. Process each item: batch must be provided and validated
             foreach (var itemDto in createDto.Items)
             {
-                // 3a. Allocate Batches using FEFO
-                var allocations = await _inventoryService.AllocateFEFOAsync(createDto.WarehouseId, itemDto.ProductId, itemDto.Quantity);
-
-                foreach (var allocation in allocations)
+                // Validate batch exists and belongs to product
+                var batch = await _unitOfWork.Batches.GetByIdAsync(itemDto.BatchId);
+                if (batch == null)
                 {
-                    var itemTotal = allocation.Quantity * itemDto.UnitPrice;
-                    subtotal += itemTotal;
-
-                    // 3b. Decrease Stock for this specific batch
-                    await _inventoryService.DecreaseStockAsync(
-                        createDto.WarehouseId,
-                        itemDto.ProductId,
-                        allocation.BatchId,
-                        allocation.Quantity,
-                        invoice.Id,
-                        $"Sales Invoice: {invoice.SalesInvoiceCode}"
-                    );
-
-                    // 3c. Create Invoice Item linked to specific batch
-                    var item = new SalesInvoiceItem
-                    {
-                        Id = Guid.NewGuid(),
-                        SalesInvoiceId = invoice.Id,
-                        ProductId = itemDto.ProductId,
-                        WarehouseId = createDto.WarehouseId,
-                        BatchId = allocation.BatchId,
-                        Quantity = allocation.Quantity,
-                        UnitPrice = itemDto.UnitPrice,
-                        SaleUnit = itemDto.Unit,
-                        Notes = itemDto.Notes
-                    };
-
-                    invoiceItems.Add(item);
+                    throw new Exception($"Batch {itemDto.BatchId} not found.");
                 }
+                if (batch.ProductId != itemDto.ProductId)
+                {
+                    throw new Exception($"Batch {itemDto.BatchId} does not belong to product {itemDto.ProductId}.");
+                }
+
+                // Check expiry
+                if (batch.ExpiryDate < DateTime.UtcNow)
+                {
+                    throw new Exception($"Batch {itemDto.BatchId} is expired.");
+                }
+
+                // Compute line total
+                var itemTotal = itemDto.Quantity * itemDto.UnitPrice;
+                subtotal += itemTotal;
+
+                // Decrease stock for the specified warehouse + batch
+                await _inventoryService.DecreaseStockAsync(
+                    createDto.WarehouseId,
+                    itemDto.ProductId,
+                    itemDto.BatchId,
+                    itemDto.Quantity,
+                    invoice.Id,
+                    $"Sales Invoice: {invoice.SalesInvoiceCode}"
+                );
+
+                var item = new SalesInvoiceItem
+                {
+                    Id = Guid.NewGuid(),
+                    SalesInvoiceId = invoice.Id,
+                    ProductId = itemDto.ProductId,
+                    WarehouseId = createDto.WarehouseId,
+                    BatchId = itemDto.BatchId,
+                    Quantity = itemDto.Quantity,
+                    UnitPrice = itemDto.UnitPrice,
+                    SaleUnit = itemDto.Unit,
+                    Notes = itemDto.Notes
+                };
+
+                invoiceItems.Add(item);
             }
 
 
@@ -105,7 +116,18 @@ public class SalesInvoiceService : ISalesInvoiceService
             invoice.SubtotalAmount = subtotal;
             invoice.DiscountPercent = createDto.DiscountPercent;
             invoice.DiscountAmount = subtotal * (createDto.DiscountPercent / 100);
+
+            if (invoice.DiscountAmount > subtotal)
+            {
+                throw new Exception("Discount cannot exceed subtotal.");
+            }
+
             invoice.FinalAmount = invoice.SubtotalAmount - invoice.DiscountAmount;
+
+            if (invoice.FinalAmount < 0)
+            {
+                throw new Exception("Final amount cannot be negative.");
+            }
             invoice.DebtAmount = invoice.FinalAmount - invoice.DepositAmount;
 
             // 5. Save

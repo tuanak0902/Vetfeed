@@ -29,7 +29,7 @@ public class GlobalExceptionMiddleware
             context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
             var response = _env.IsDevelopment()
-                ? ApiResponse.FailureResult(ex.Message, new List<string> { ex.StackTrace?.ToString() ?? string.Empty })
+                ? ApiResponse.FailureResult(ex.Message, new List<string> { ex.InnerException?.Message ?? "", ex.StackTrace ?? "" })
                 : ApiResponse.FailureResult("An internal server error occurred.");
 
             var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };

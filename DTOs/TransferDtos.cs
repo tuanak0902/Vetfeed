@@ -13,10 +13,21 @@ public class WarehouseTransferDto
     public string ToWarehouseName { get; set; } = null!;
     public DateTime TransferDate { get; set; }
     public string? Notes { get; set; }
-    public WarehouseStatusEnum Status { get; set; } // Reusing WarehouseStatusEnum or similar if I don't have a specific TransferStatusEnum
+    public WarehouseTransferStatusEnum Status { get; set; }
     public List<WarehouseTransferItemDto> Items { get; set; } = new();
 }
-
+public class WarehouseTransferFilterDto
+{
+    public string? Keyword { get; set; }
+    public Guid? FromWarehouseId { get; set; }
+    public Guid? ToWarehouseId { get; set; }
+    public DateTime? TransferDate { get; set; }
+    public string? Notes { get; set; }
+    public WarehouseTransferStatusEnum? Status { get; set; }
+    public int PageNumber { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+    public string? SortBy { get; set; }
+}
 public class WarehouseTransferItemDto
 {
     public Guid Id { get; set; }
@@ -32,15 +43,15 @@ public class CreateWarehouseTransferDto
 {
     [Required]
     public Guid FromWarehouseId { get; set; }
-    
+
     [Required]
     public Guid ToWarehouseId { get; set; }
-    
+
     [Required]
     public DateTime TransferDate { get; set; }
-    
+
     public string? Notes { get; set; }
-    
+
     [Required]
     [MinLength(1)]
     public List<CreateWarehouseTransferItemDto> Items { get; set; } = new();
@@ -50,14 +61,14 @@ public class CreateWarehouseTransferItemDto
 {
     [Required]
     public Guid ProductId { get; set; }
-    
+
     [Required]
     public Guid BatchId { get; set; }
-    
+
     [Required]
     [Range(0.01, double.MaxValue)]
     public decimal Quantity { get; set; }
-    
+
     [Required]
     public string Unit { get; set; } = null!;
 }

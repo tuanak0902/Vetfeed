@@ -20,7 +20,7 @@ public class InventoryService : IInventoryService
     public async Task IncreaseStockAsync(Guid warehouseId, Guid productId, Guid batchId, decimal quantity, Guid referenceId, string? notes = null)
     {
         var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchAsync(warehouseId, batchId);
-        
+
         if (inventory == null)
         {
             inventory = new Inventory
@@ -44,8 +44,9 @@ public class InventoryService : IInventoryService
 
     public async Task DecreaseStockAsync(Guid warehouseId, Guid productId, Guid batchId, decimal quantity, Guid referenceId, string? notes = null)
     {
-        var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchAsync(warehouseId, batchId);
-        
+        // Use FOR UPDATE variant to lock the inventory row within an existing transaction
+        var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchForUpdateAsync(warehouseId, batchId);
+
         if (inventory == null || inventory.BaseQuantity < quantity)
         {
             throw new Exception("Insufficient stock in warehouse.");
@@ -62,7 +63,7 @@ public class InventoryService : IInventoryService
     {
         // 1. Decrease from source
         await DecreaseStockAsync(sourceWarehouseId, productId, batchId, quantity, referenceId, $"Transfer Out: {notes}");
-        
+
         // Update: Transfer Out movement is handled in DecreaseStockAsync, but I should probably use a specific type if I want it to be TRANSFER_OUT.
         // Actually, let's just use the DecreaseStockAsync and then manual movement if needed, 
         // but better to have DecreaseStockAsync accept the type.
@@ -91,10 +92,49 @@ public class InventoryService : IInventoryService
 
     }
 
+    public async Task DecreaseStockForTransferAsync(Guid warehouseId, Guid productId, Guid batchId, decimal quantity, Guid referenceId, string? notes = null)
+    {
+        var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchAsync(warehouseId, batchId);
+
+        if (inventory == null || inventory.BaseQuantity < quantity)
+        {
+            throw new Exception("Insufficient stock in warehouse.");
+        }
+
+        inventory.BaseQuantity -= quantity;
+        inventory.UpdatedAt = DateTime.UtcNow;
+
+        await CreateStockMovementAsync(warehouseId, productId, batchId, StockMovementTypeEnum.TRANSFER_OUT, -quantity, inventory.BaseQuantity, referenceId, notes);
+    }
+
+    public async Task IncreaseStockForTransferAsync(Guid warehouseId, Guid productId, Guid batchId, decimal quantity, Guid referenceId, string? notes = null)
+    {
+        var inventory = await _unitOfWork.Inventories.GetByWarehouseAndBatchAsync(warehouseId, batchId);
+        if (inventory == null)
+        {
+            inventory = new Inventory
+            {
+                Id = Guid.NewGuid(),
+                WarehouseId = warehouseId,
+                BatchId = batchId,
+                BaseQuantity = 0,
+                AverageCostPrice = 0,
+                UpdatedAt = DateTime.UtcNow
+            };
+            await _unitOfWork.Inventories.AddAsync(inventory);
+        }
+
+        inventory.BaseQuantity += quantity;
+        inventory.UpdatedAt = DateTime.UtcNow;
+
+        await CreateStockMovementAsync(warehouseId, productId, batchId, StockMovementTypeEnum.TRANSFER_IN, quantity, inventory.BaseQuantity, referenceId, notes);
+    }
+
     public async Task<List<(Guid BatchId, decimal Quantity)>> AllocateFEFOAsync(Guid warehouseId, Guid productId, decimal quantity)
     {
-        var inventories = await _unitOfWork.Inventories.GetAvailableByProductAsync(warehouseId, productId);
-        
+        // Lock available inventory rows for FEFO allocation to prevent concurrent allocations
+        var inventories = await _unitOfWork.Inventories.GetAvailableByProductForUpdateAsync(warehouseId, productId);
+
         var result = new List<(Guid BatchId, decimal Quantity)>();
         decimal remaining = quantity;
 

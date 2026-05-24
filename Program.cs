@@ -51,7 +51,7 @@ dataSourceBuilder.MapEnum<StoreStatusEnum>("store_status_enum", translator);
 dataSourceBuilder.MapEnum<SupplierProductStatusEnum>("supplier_product_status_enum", translator);
 dataSourceBuilder.MapEnum<SupplierStatusEnum>("supplier_status_enum", translator);
 dataSourceBuilder.MapEnum<WarehouseStatusEnum>("warehouse_status_enum", translator);
-dataSourceBuilder.MapEnum<WarehouseTransferItemStatusEnum>("warehouse_transfer_item_status_enum", translator);
+dataSourceBuilder.MapEnum<WarehouseTransferStatusEnum>("warehouse_transfer_status_enum", translator);
 dataSourceBuilder.MapEnum<StockMovementTypeEnum>("stock_movement_type_enum", translator);
 var dataSource = dataSourceBuilder.Build();
 
@@ -108,8 +108,8 @@ app.Use(async (context, next) =>
 {
     var claims = new List<Claim>
     {
-        new Claim("storeId", "11111111-1111-1111-1111-111111111111"),
-        new Claim(ClaimTypes.Role, "ADMIN") // or "USER"
+        new Claim("storeId", "02671cfb-cbbf-4b5b-9b4d-fbb646834add"),
+        new Claim(ClaimTypes.Role, "USER") // or "USER"
     };
 
     var identity = new ClaimsIdentity(claims, "TestAuth");

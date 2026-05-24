@@ -18,6 +18,12 @@ public class UnitConversionRepository : BaseRepository<UnitConversion>, IUnitCon
             .ToListAsync();
     }
 
+    public async Task<UnitConversion?> GetByProductAndImportUnitAsync(Guid productId, string importUnit)
+    {
+        return await _dbSet
+            .FirstOrDefaultAsync(u => u.ProductId == productId && u.ImportUnit == importUnit);
+    }
+
     public void DeleteRange(IEnumerable<UnitConversion> entities)
     {
         _dbSet.RemoveRange(entities);

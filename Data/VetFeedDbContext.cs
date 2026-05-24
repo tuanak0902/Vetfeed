@@ -68,7 +68,7 @@ public class VetFeedDbContext : DbContext
         modelBuilder.HasPostgresEnum<SupplierProductStatusEnum>("supplier_product_status_enum");
         modelBuilder.HasPostgresEnum<SupplierStatusEnum>("supplier_status_enum");
         modelBuilder.HasPostgresEnum<WarehouseStatusEnum>("warehouse_status_enum");
-        modelBuilder.HasPostgresEnum<WarehouseTransferItemStatusEnum>("warehouse_transfer_item_status_enum");
+        modelBuilder.HasPostgresEnum<WarehouseTransferStatusEnum>("warehouse_transfer_status_enum");
         modelBuilder.HasPostgresEnum<StockMovementTypeEnum>("stock_movement_type_enum");
 
 
@@ -151,8 +151,10 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+
 
             entity.Property(x => x.Status)
                 .HasColumnName("status")
@@ -197,7 +199,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.Role)
@@ -252,7 +254,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.ProductType)
@@ -343,7 +345,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.Status)
@@ -386,7 +388,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.Status)
@@ -438,7 +440,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.Status)
@@ -518,6 +520,8 @@ public class VetFeedDbContext : DbContext
                 .HasColumnName("batch_id")
                 .IsRequired();
 
+
+
             entity.Property(x => x.BaseQuantity)
                 .HasColumnName("base_quantity")
                 .HasPrecision(18, 2)
@@ -532,7 +536,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.UpdatedAt)
                 .HasColumnName("updated_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.HasOne(x => x.Warehouse)
@@ -569,19 +573,19 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.EffectiveFrom)
                 .HasColumnName("effective_from")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .IsRequired();
 
             entity.Property(x => x.EffectiveTo)
                 .HasColumnName("effective_to")
-                .HasColumnType("timestamp");
+                .HasColumnType("timestamp with time zone");
 
             entity.Property(x => x.Notes)
                 .HasColumnName("notes");
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.HasOne(x => x.Product)
@@ -641,7 +645,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.CustomerType)
@@ -690,7 +694,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.IncurredAt)
                 .HasColumnName("incurred_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.DueDate)
@@ -767,7 +771,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.UpdatedAt)
                 .HasColumnName("updated_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.Status)
@@ -871,7 +875,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.SaleDate)
                 .HasColumnName("sale_date")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.SubtotalAmount)
@@ -1032,7 +1036,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.ReturnDate)
                 .HasColumnName("return_date")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.SalesInvoiceId)
@@ -1144,7 +1148,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.Property(x => x.FromWarehouseId)
@@ -1157,6 +1161,15 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.Notes)
                 .HasColumnName("notes");
+
+            entity.Property(x => x.Status)
+                .HasColumnName("status")
+                .HasColumnType("warehouse_transfer_status_enum")
+                .IsRequired();
+            entity.Property(x => x.TransferDate)
+                .HasColumnName("transfer_date")
+                .HasColumnType("timestamp with time zone")
+                .IsRequired();
 
             entity.HasOne<Store>()
                 .WithMany()
@@ -1201,11 +1214,6 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.Notes)
                 .HasColumnName("notes");
-
-            entity.Property(x => x.Status)
-                .HasColumnName("status")
-                .HasColumnType("warehouse_transfer_item_status_enum")
-                .IsRequired();
 
             entity.HasOne(x => x.WarehouseTransfer)
                 .WithMany(wt => wt.WarehouseTransferItems)
@@ -1270,7 +1278,7 @@ public class VetFeedDbContext : DbContext
 
             entity.Property(x => x.CreatedAt)
                 .HasColumnName("created_at")
-                .HasColumnType("timestamp")
+                .HasColumnType("timestamp with time zone")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
             entity.HasOne<Store>()

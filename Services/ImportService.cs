@@ -44,7 +44,7 @@ public class ImportService : IImportService
                 SupplierId = dto.SupplierId,
                 WarehouseId = dto.WarehouseId,
                 TotalAmount = 0, // Will sum up later
-                Status = ImportReceiptStatusEnum.APPROVED, // Auto-approve for now based on requirements
+                Status = ImportReceiptStatusEnum.PENDING,
                 Notes = dto.Notes,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -53,6 +53,8 @@ public class ImportService : IImportService
 
             // 3. Process Items
             var receiptItems = new List<ImportReceiptItem>();
+            if (dto.Items == null || !dto.Items.Any())
+                throw new Exception("Import receipt must contain at least one item.");
 
             foreach (var itemDto in dto.Items)
             {
@@ -60,12 +62,25 @@ public class ImportService : IImportService
                 var product = await _unitOfWork.Products.GetByIdAsync(itemDto.ProductId);
                 if (product == null) throw new Exception($"Product with ID {itemDto.ProductId} not found.");
 
+                // Validate that this supplier actually supplies this product
+                var supplierProduct = await _unitOfWork.SupplierProducts
+                    .GetBySupplierAndProductAsync(dto.SupplierId, itemDto.ProductId);
+                if (supplierProduct == null)
+                    throw new Exception($"Product \"{product.ProductName}\" is not supplied by the selected supplier.");
+                if (supplierProduct.Status != Vetfeed.Enums.SupplierProductStatusEnum.ACTIVE)
+                    throw new Exception($"Product \"{product.ProductName}\" is currently inactive for the selected supplier.");
+
+                if (itemDto.Quantity <= 0)
+                    throw new Exception("Quantity must be greater than 0.");
+
+                if (itemDto.UnitPrice <= 0)
+                    throw new Exception("Unit price must be greater than 0.");
+
                 // Check for Unit Conversion
                 decimal conversionRate = 1;
                 if (product.BaseUnit != itemDto.ImportUnit)
                 {
-                    var conversion = (await _unitOfWork.UnitConversions.GetAllAsync())
-                        .FirstOrDefault(uc => uc.ProductId == itemDto.ProductId && uc.ImportUnit == itemDto.ImportUnit);
+                    var conversion = await _unitOfWork.UnitConversions.GetByProductAndImportUnitAsync(itemDto.ProductId, itemDto.ImportUnit);
                     
                     if (conversion == null) 
                         throw new Exception($"Unit conversion from {itemDto.ImportUnit} to {product.BaseUnit} not found for product {product.ProductName}.");
@@ -109,21 +124,23 @@ public class ImportService : IImportService
                 receiptItems.Add(receiptItem);
                 totalAmount += (itemDto.Quantity * itemDto.UnitPrice);
 
-                // 5. Increase WarehouseStock & Log Movement
-                await _inventoryService.IncreaseStockAsync(
-                    dto.WarehouseId, 
-                    itemDto.ProductId, 
-                    batch.Id, 
-                    convertedQuantity, 
-                    receipt.Id, 
-                    $"Import from {receipt.ImportReceiptCode}");
+                // 5. Stock is NOT increased here — only when the receipt is APPROVED.
             }
-
 
             receipt.TotalAmount = totalAmount;
             receipt.PaidAmount = dto.PaidAmount;
             receipt.DebtAmount = totalAmount - dto.PaidAmount;
             receipt.PaymentMethod = dto.PaymentMethod;
+
+            // Only DEBT is allowed to carry an unpaid balance.
+            if (dto.PaidAmount < 0)
+                throw new Exception("Paid amount cannot be negative.");
+
+            if (receipt.DebtAmount < 0)
+                throw new Exception("Paid amount cannot be greater than total amount.");
+
+            if (dto.PaymentMethod != Vetfeed.Enums.PaymentMethodEnum.DEBT && receipt.DebtAmount > 0)
+                throw new Exception("Only DEBT payment method can have an unpaid amount. Please pay in full or choose DEBT.");
 
             await _unitOfWork.ImportReceipts.AddAsync(receipt);
 
@@ -132,18 +149,8 @@ public class ImportService : IImportService
                 await _unitOfWork.ImportReceiptItems.AddAsync(item);
             }
 
-            // Record supplier debt if not fully paid
-            if (receipt.DebtAmount > 0)
-            {
-                await _debtService.RecordDebtChangeAsync(
-                    entityType: Vetfeed.Enums.EntityTypeEnum.SUPPLIER,
-                    entityId: receipt.SupplierId,
-                    storeId: storeId,
-                    changeAmount: receipt.DebtAmount,
-                    referenceId: receipt.Id,
-                    notes: $"Debt from import receipt {receipt.ImportReceiptCode}",
-                    dueDate: dto.DueDate);
-            }
+            // Debt is NOT recorded here — a PENDING receipt carries no financial obligation yet.
+            // Debt is committed to the ledger only when the receipt is APPROVED.
 
             // 7. Commit
             await _unitOfWork.CompleteAsync();
@@ -202,6 +209,124 @@ public class ImportService : IImportService
         if (receipt == null) return null;
 
         return await MapToDto(receipt);
+    }
+
+    public async Task<ImportReceiptDto> UpdateImportAsync(Guid id, ImportReceiptUpdateDto dto)
+    {
+        await _unitOfWork.BeginTransactionAsync();
+        try
+        {
+            var receipt = await _unitOfWork.ImportReceipts.GetByIdAsync(id)
+                ?? throw new Exception("Import receipt not found.");
+
+            if (receipt.Status != ImportReceiptStatusEnum.PENDING)
+            {
+                throw new InvalidOperationException(
+                    "Only PENDING receipts can be modified.");
+            }
+
+            // Validate supplier
+            var supplier = await _unitOfWork.Suppliers.GetByIdAsync(dto.SupplierId)
+                ?? throw new Exception($"Supplier with ID {dto.SupplierId} not found.");
+
+            // Validate warehouse
+            var warehouse = await _unitOfWork.Warehouses.GetByIdAsync(dto.WarehouseId)
+                ?? throw new Exception($"Warehouse with ID {dto.WarehouseId} not found.");
+
+            // Update header fields
+            receipt.SupplierId = dto.SupplierId;
+            receipt.WarehouseId = dto.WarehouseId;
+            receipt.Notes = dto.Notes;
+            receipt.PaidAmount = dto.PaidAmount;
+            receipt.PaymentMethod = dto.PaymentMethod;
+            receipt.DebtAmount = receipt.TotalAmount - dto.PaidAmount;
+            receipt.UpdatedAt = DateTime.UtcNow;
+
+            // Only DEBT is allowed to carry an unpaid balance.
+            if (dto.PaidAmount < 0)
+                throw new Exception("Paid amount cannot be negative.");
+
+            if (receipt.DebtAmount < 0)
+                throw new Exception("Paid amount cannot be greater than total amount.");
+
+            if (dto.PaymentMethod != Vetfeed.Enums.PaymentMethodEnum.DEBT && receipt.DebtAmount > 0)
+                throw new Exception("Only DEBT payment method can have an unpaid amount. Please pay in full or choose DEBT.");
+
+            _unitOfWork.ImportReceipts.Update(receipt);
+            // No debt ledger entry while still PENDING — debt is committed on Approve.
+
+            await _unitOfWork.CompleteAsync();
+            await _unitOfWork.CommitTransactionAsync();
+
+            return await GetImportByIdAsync(receipt.Id) ?? throw new Exception("Error retrieving updated receipt.");
+        }
+        catch (Exception)
+        {
+            await _unitOfWork.RollbackTransactionAsync();
+            throw;
+        }
+    }
+
+    public async Task<ImportReceiptDto> ApproveImportAsync(Guid id)
+    {
+        await _unitOfWork.BeginTransactionAsync();
+        try
+        {
+            var receipt = await _unitOfWork.ImportReceipts.GetByIdAsync(id)
+                ?? throw new Exception("Import receipt not found.");
+
+            var approved = await _unitOfWork.ImportReceipts.TryApproveAsync(id);
+
+            if (!approved)
+                throw new InvalidOperationException("Only PENDING receipts can be approved.");
+            receipt = await _unitOfWork.ImportReceipts.GetByIdAsync(id)
+                ?? throw new Exception("Import receipt not found.");
+
+            // Increase stock for each item in the receipt
+            var items = (await _unitOfWork.ImportReceiptItems.GetAllAsync())
+                .Where(i => i.ImportReceiptId == receipt.Id)
+                .ToList();
+
+            foreach (var item in items)
+            {
+                var batch = await _unitOfWork.Batches.GetByIdAsync(item.BatchId)
+                    ?? throw new Exception($"Batch with ID {item.BatchId} not found.");
+
+                await _inventoryService.IncreaseStockAsync(
+                    receipt.WarehouseId,
+                    batch.ProductId,
+                    batch.Id,
+                    item.ConvertedQuantity,
+                    receipt.Id,
+                    $"Approved import from {receipt.ImportReceiptCode}");
+            }
+
+            receipt.UpdatedAt = DateTime.UtcNow;
+
+            // Record the true unpaid amount (TotalAmount - PaidAmount) to the debt ledger.
+            decimal debtToRecord = receipt.DebtAmount;
+
+            if (debtToRecord > 0)
+            {
+                await _debtService.RecordDebtChangeAsync(
+                    entityType: Vetfeed.Enums.EntityTypeEnum.SUPPLIER,
+                    entityId: receipt.SupplierId,
+                    storeId: receipt.StoreId,
+                    changeAmount: debtToRecord,
+                    referenceId: receipt.Id,
+                    notes: $"Debt from approved import receipt {receipt.ImportReceiptCode}");
+            }
+
+            await _unitOfWork.CompleteAsync();
+            await _unitOfWork.CommitTransactionAsync();
+
+            return await GetImportByIdAsync(receipt.Id) ?? throw new Exception("Error retrieving approved receipt.");
+        }
+        catch (Exception)
+        {
+            await _unitOfWork.RollbackTransactionAsync();
+            throw;
+        }
     }
 
     private async Task<ImportReceiptDto> MapToDto(ImportReceipt r)

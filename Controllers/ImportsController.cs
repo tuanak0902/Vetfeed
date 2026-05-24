@@ -44,4 +44,40 @@ public class ImportsController : ControllerBase
             return BadRequest(ApiResponse.FailureResult(ex.Message));
         }
     }
+
+    [HttpPut("{id}")]
+    public async Task<ActionResult<ApiResponse<ImportReceiptDto>>> UpdateImport(Guid id, [FromBody] ImportReceiptUpdateDto dto)
+    {
+        try
+        {
+            var result = await _importService.UpdateImportAsync(id, dto);
+            return Ok(ApiResponse<ImportReceiptDto>.SuccessResult(result));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.FailureResult(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.FailureResult(ex.Message));
+        }
+    }
+
+    [HttpPatch("{id}/approve")]
+    public async Task<ActionResult<ApiResponse<ImportReceiptDto>>> ApproveImport(Guid id)
+    {
+        try
+        {
+            var result = await _importService.ApproveImportAsync(id);
+            return Ok(ApiResponse<ImportReceiptDto>.SuccessResult(result));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.FailureResult(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.FailureResult(ex.Message));
+        }
+    }
 }

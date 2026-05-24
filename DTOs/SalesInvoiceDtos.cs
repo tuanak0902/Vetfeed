@@ -64,6 +64,9 @@ public class CreateSalesInvoiceItemDto
     public Guid ProductId { get; set; }
     
     [Required]
+    public Guid BatchId { get; set; }
+    
+    [Required]
     [Range(0.01, double.MaxValue)]
     public decimal Quantity { get; set; }
     

@@ -97,3 +97,21 @@ public class ImportFilterDto
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 10;
 }
+
+public class ImportReceiptUpdateDto
+{
+    [Required]
+    public Guid SupplierId { get; set; }
+
+    [Required]
+    public Guid WarehouseId { get; set; }
+
+    public string? Notes { get; set; }
+
+    [Range(0, double.MaxValue, ErrorMessage = "Paid amount cannot be negative")]
+    public decimal PaidAmount { get; set; }
+
+    public PaymentMethodEnum PaymentMethod { get; set; }
+
+    public DateTime? DueDate { get; set; }
+}
